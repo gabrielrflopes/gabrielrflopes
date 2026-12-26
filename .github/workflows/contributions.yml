@@ -1,0 +1,32 @@
+name: Redraw the contribution chart
+
+on:
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install --break-system-packages numpy
+      - name: Draw
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api graphql -f login="$GITHUB_REPOSITORY_OWNER" -f query='
+            query($login: String!) { user(login: $login) { contributionsCollection { contributionCalendar {
+              totalContributions weeks { contributionDays { date contributionCount } } } } } }' \
+            --jq .data.user.contributionsCollection.contributionCalendar > "$RUNNER_TEMP/calendar.json"
+          python art/contributions.py "$RUNNER_TEMP/calendar.json"
+      - name: Commit
+        run: |
+          git diff --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Redraw the contribution chart"
+          git push
