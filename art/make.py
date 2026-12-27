@@ -61,22 +61,31 @@ def design(theme):
         k, m = (by - ay) * .25, (ay + by) / 2
         return f"M{ax} {ay}C{ax + k:g} {m:g} {bx - k:g} {m:g} {bx} {by}"
 
-    css, moving, resting = [f"@keyframes o{{0%,14%{{opacity:1}}27%,86%{{opacity:0}}98%,to{{opacity:1}}}}.o{{animation:o 10s infinite}}@keyframes t{{0%,20%{{opacity:0}}36%,79%{{opacity:1}}92%,to{{opacity:0}}}}.t{{animation:t 10s infinite}}"], [], []
-    for group, name in ((drop, "o"), (keep, "")):
+    # One clock for all of it: a browser may pause CSS and SMIL apart, and the wires would leave the boxes.
+    def animate(values, times=times, tag='animate attributeName="d"'):
+        return f'<{tag} dur="10s" repeatCount="indefinite" calcMode="spline" keyTimes="{times}" keySplines="{spline}" values="{";".join(values)}"/>'
+
+    there_and_back = lambda u, v: (u, u, v, v, u, u)
+    fade = lambda u, v, times: animate(there_and_back(u, v), times, 'animate attributeName="opacity"')
+    turn_to = lambda kind, u, v: animate(there_and_back(u, v), tag=f'animateTransform attributeName="transform" type="{kind}"')
+
+    moving, resting = [], []
+    for group in (drop, keep):
         for a, b in group:
             u, v = wire(a, b, False), wire(a, b, True)
-            moving.append(f'<path class="i {name}" stroke-opacity=".3" stroke-width="1.2" d="{u}"><animate attributeName="d" dur="10s" repeatCount="indefinite" calcMode="spline" keyTimes="{times}" keySplines="{spline}" values="{u};{u};{v};{v};{u};{u}"/></path>')
-            if not name:
+            gone = fade("1", "0", "0;.14;.27;.86;.98;1") if group is drop else ""
+            moving.append(f'<path class="i" stroke-opacity=".3" stroke-width="1.2" d="{u}">{animate(there_and_back(u, v))}{gone}</path>')
+            if group is keep:
                 resting.append(f'<path class="i" stroke-opacity=".34" stroke-width="1.2" d="{v}"/>')
     for n, (x, y) in enumerate(tidy):
         mx, my, turn = mess[slot[n]]
         w = width[n]
-        a, b = f"translate({mx}px,{my}px) rotate({turn}deg)", f"translate({x}px,{y}px)"
-        css.append(f".g{n}{{transform:{b};animation:g{n} 10s infinite}}@keyframes g{n}{{0%,14%{{transform:{a};animation-timing-function:{EASE}}}36%,79%{{transform:{b} rotate(0deg);animation-timing-function:{EASE}}}98%,to{{transform:{a}}}}}")
-        lit = f'<rect class="u t" fill="{c["blue"]}" fill-opacity=".16" stroke-width="1.5" x="{-w / 2}" y="-11" width="{w}" height="22" rx="6"/>' if n == 0 else ""
-        resting.append(f'<g class="g{n}"><rect class="c i" stroke-opacity=".6" stroke-width="1.3" x="{-w / 2}" y="-11" width="{w}" height="22" rx="6"/>{lit}<path class="i" opacity=".38" stroke-width="2" d="M{-w / 2 + 12} 0H{w / 2 - 13}"/></g>')
-    wires, boxes = [r for r in resting if r.startswith("<path")], [r for r in resting if r.startswith("<g")]
-    return stage(theme, "".join(css), f'<g class="m">{"".join(moving)}</g><g class="s">{"".join(wires)}</g>{"".join(boxes)}')
+        box = f'<rect class="c i" stroke-opacity=".6" stroke-width="1.3" x="{-w / 2}" y="-11" width="{w}" height="22" rx="6"/>'
+        dash = f'<path class="i" opacity=".38" stroke-width="2" d="M{-w / 2 + 12} 0H{w / 2 - 13}"/>'
+        lit = lambda inner: f'<rect class="u" fill="{c["blue"]}" fill-opacity=".16" stroke-width="1.5" x="{-w / 2}" y="-11" width="{w}" height="22" rx="6">{inner}</rect>' if n == 0 else ""
+        moving.append(f'<g>{turn_to("translate", f"{mx} {my}", f"{x} {y}")}<g>{turn_to("rotate", str(turn), "0")}{box}{lit(fade("0", "1", "0;.2;.36;.79;.92;1"))}{dash}</g></g>')
+        resting.append(f'<g transform="translate({x} {y})">{box}{lit("")}{dash}</g>')
+    return stage(theme, "", f'<g class="m">{"".join(moving)}</g><g class="s">{"".join(resting)}</g>')
 
 
 def learning(theme):
